@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <title>Reconhecimento de Gestos — Teste</title>
+  <style>
+    body {
+      transition: background-color 0.4s ease;
+      font-family: Arial, sans-serif;
+      text-align: center;
+      padding-top: 20px;
+    }
+    canvas { border: 2px solid #333; margin-top: 20px; }
+    #resultado { font-weight: bold; margin-top: 10px; }
+    #status { font-size: 0.9rem; color: #555; }
+  </style>
+</head>
+<body>
+  <h1>Controle com Gestos</h1>
+  <div id="status">Inicializando...</div>
+  <video id="webcam" autoplay playsinline width="400" height="300" style="display:none;"></video>
+  <p id="resultado">Esperando detecção...</p>
+
+  <button id="toggleCamera">Ligar câmera</button>
+
+  <!-- 1) TensorFlow.js -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.21.0/dist/tf.min.js"></script>
+
+  <!-- 2) Teachable Machine Image (UMD) -->
+  <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8.4/dist/teachablemachine-image.min.js"></script>
+
+  <script>
+    const statusEl = document.getElementById('status');
+    const URL = "https://teachablemachine.withgoogle.com/models/XKWOS6saZ/";
+    let model, webcam, maxPredictions, labelContainer;
+    let cameraLigada = false;
+
+    async function initCamera() {
+      console.log('tf presente?', typeof tf !== 'undefined');
+      console.log('tmImage presente?', typeof tmImage !== 'undefined');
+
+      if (typeof tf === 'undefined') {
+        statusEl.innerText = 'Erro: TensorFlow (tf) não carregado.';
+        return;
+      }
+      if (typeof tmImage === 'undefined') {
+        statusEl.innerText = 'Erro: tmImage não carregado.';
+        return;
+      }
+
+      statusEl.innerText = 'Carregando modelo...';
+
+      try {
+        const modelURL = URL + "model.json";
+        const metadataURL = URL + "metadata.json";
+        model = await tmImage.load(modelURL, metadataURL);
+      } catch (err) {
+        statusEl.innerText = 'Erro ao carregar o modelo.';
+        return;
+      }
+
+      maxPredictions = model.getTotalClasses();
+      console.log('Classes do modelo:', maxPredictions);
+
+      // Inicia webcam
+      webcam = new tmImage.Webcam(400, 300, true);
+      await webcam.setup();
+      await webcam.play();
+
+      // Substitui o <video> pelo canvas
+      document.getElementById('webcam').remove();
+      labelContainer = document.getElementById('resultado');
+      document.body.insertBefore(webcam.canvas, labelContainer);
+
+      statusEl.innerText = 'Modelo carregado. Câmera ligada.';
+      cameraLigada = true;
+      requestAnimationFrame(loop);
+    }
+
+    async function loop() {
+      if (!cameraLigada) return;
+      webcam.update();
+      await predict();
+      requestAnimationFrame(loop);
+    }
+
+    async function predict() {
+      try {
+        const prediction = await model.predict(webcam.canvas);
+        console.clear();
+        for (let i = 0; i < maxPredictions; i++) {
+          console.log(`${prediction[i].className}: ${prediction[i].probability.toFixed(3)}`);
+        }
+
+        let detectado = 'ZimaBlue detectado!!!!';
+        for (let i = 0; i < maxPredictions; i++) {
+          const classe = prediction[i].className;
+          const prob = prediction[i].probability;
+          if (classe === 'up' && prob > 0.95) {
+            document.body.style.backgroundColor = '#4CAF50';
+            detectado = 'CIMA (verde) ' + (prob.toFixed(2));
+            break;
+          } else if (classe === 'down' && prob > 0.95) {
+            document.body.style.backgroundColor = '#F44336';
+            detectado = 'BAIXO (vermelho) ' + (prob.toFixed(2));
+            break;
+          } else {
+            document.body.style.backgroundColor = '';
+          }
+        }
+        labelContainer.innerText = detectado;
+      } catch (err) {
+        console.error('Erro em predict():', err);
+      }
+    }
+
+    // Botão para ligar/desligar
+    document.getElementById('toggleCamera').addEventListener('click', async () => {
+      if (!cameraLigada) {
+        await initCamera();
+        document.getElementById('toggleCamera').innerText = 'Desligar câmera';
+      } else {
+        cameraLigada = false;
+        webcam.stop();
+        document.querySelector('canvas')?.remove();
+
+        // recria vídeo para futura ativação
+        const videoEl = document.createElement('video');
+        videoEl.id = 'webcam';
+        videoEl.autoplay = true;
+        videoEl.playsInline = true;
+        videoEl.width = 400;
+        videoEl.height = 300;
+        videoEl.style.display = 'none';
+        document.body.insertBefore(videoEl, document.getElementById('resultado'));
+
+        document.getElementById('toggleCamera').innerText = 'Ligar câmera';
+        statusEl.innerText = 'Câmera desligada.';
+      }
+    });
+  </script>
+</body>
+</html>
